@@ -1,0 +1,27 @@
+# Dart Score Counter
+
+An offline Flutter darts scorer for Android. Add one or more uniquely named
+players, arrange their order or shuffle it, and play 301, 501 or 701 with
+straight-out or double-out checkout. Choose a match of first to one through
+five legs; the first player to reach the target wins. The player starting each
+new leg rotates through the playing order.
+On the scoreboard, filled squares show legs won and outlined squares show
+the remaining legs needed to win.
+
+Enter a three-dart total or record each dart by segment and multiplier. Use 25
+for the bull (single 25 or double 25) and single 0 for a miss. A visit ends
+early on a bust or checkout. Total-score entry asks whether the last dart was a
+double when a double-out checkout is possible. Busts restore the score at the
+start of the visit, and the undo button reverses the last turn.
+
+The current player's match-wide three-dart average is points scored divided by darts
+thrown, multiplied by three. Busts contribute zero points and count the darts
+thrown. Every total-score entry counts as three darts, including early busts
+and checkouts; dart-by-dart entries count the actual number entered. Undo also
+restores leg results, starting order and averages across leg boundaries.
+
+Games are held in memory and are lost when leaving the game or closing the app.
+No network connection is needed to play.
+
+Run with `flutter run`, test with `flutter test`, or build an Android APK with
+`flutter build apk`.
