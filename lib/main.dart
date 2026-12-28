@@ -10,34 +10,58 @@ const green = Color(0xff206b56);
 const cream = Color(0xfff5f4ed);
 const orange = Color(0xffdd8455);
 
+Color _foreground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xffe1eee7) : ink;
+Color _muted(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xffb3c8bd) : const Color(0xff6a7972);
+Color _accent(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xff9ad5b9) : green;
+Color _card(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xff243730) : Colors.white;
+Color _onAccent(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xff103b2d) : Colors.white;
+
 class DartScoreApp extends StatelessWidget {
   const DartScoreApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: green,
-      surface: cream,
-      primary: green,
-    );
     return MaterialApp(
       title: 'Dart Score Counter',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
+      themeMode: ThemeMode.system,
+      theme: _buildTheme(Brightness.light),
+      darkTheme: _buildTheme(Brightness.dark),
+      home: const SetupScreen(),
+    );
+  }
+
+  ThemeData _buildTheme(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final background = isDark ? const Color(0xff101c1a) : cream;
+    final foreground = isDark ? const Color(0xffe1eee7) : ink;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: green,
+      brightness: brightness,
+      surface: background,
+      primary: isDark ? const Color(0xff9ad5b9) : green,
+      onPrimary: isDark ? const Color(0xff103b2d) : Colors.white,
+    );
+    return ThemeData(
         useMaterial3: true,
         colorScheme: scheme,
-        scaffoldBackgroundColor: cream,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: cream,
-          foregroundColor: ink,
+        scaffoldBackgroundColor: background,
+        appBarTheme: AppBarTheme(
+          backgroundColor: background,
+          foregroundColor: foreground,
         ),
-        textTheme: ThemeData.light().textTheme.apply(
-          bodyColor: ink,
-          displayColor: ink,
+        textTheme: ThemeData(brightness: brightness).textTheme.apply(
+          bodyColor: foreground,
+          displayColor: foreground,
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: Colors.white,
+          fillColor: isDark ? const Color(0xff243730) : Colors.white,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
             borderSide: BorderSide.none,
@@ -51,8 +75,6 @@ class DartScoreApp extends StatelessWidget {
             ),
           ),
         ),
-      ),
-      home: const SetupScreen(),
     );
   }
 }
@@ -162,7 +184,7 @@ class _SetupScreenState extends State<SetupScreen> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       children: [
-                        SizedBox(width: 28, child: Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, color: green))),
+                        SizedBox(width: 28, child: Text('${i + 1}', style: TextStyle(fontWeight: FontWeight.bold, color: _accent(context)))),
                         Expanded(
                           child: TextField(
                             controller: players[i],
@@ -230,7 +252,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
-  final total = TextEditingController();
+  String total = '';
   final darts = List.generate(3, (_) => TextEditingController());
   final multipliers = [1, 1, 1];
   bool individual = false;
@@ -239,7 +261,6 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   void dispose() {
-    total.dispose();
     for (final dart in darts) {
       dart.dispose();
     }
@@ -247,12 +268,47 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void clearEntry() {
-    total.clear();
+    total = '';
     for (final dart in darts) {
       dart.clear();
     }
     multipliers.setAll(0, [1, 1, 1]);
     error = null;
+  }
+
+  void enterDigit(String digit) {
+    if (total.split('+').last.length >= 3) return;
+    setState(() {
+      total += digit;
+      error = null;
+    });
+  }
+
+  void enterPlus() {
+    if (total.isEmpty || total.endsWith('+')) {
+      setState(() => error = 'Enter a number before adding.');
+      return;
+    }
+    setState(() {
+      total += '+';
+      error = null;
+    });
+  }
+
+  void eraseDigit() {
+    if (total.isEmpty) return;
+    setState(() {
+      total = total.substring(0, total.length - 1);
+      error = null;
+    });
+  }
+
+  void selectEntryMode(bool useIndividual) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      individual = useIndividual;
+      clearEntry();
+    });
   }
 
   Future<void> submit() async {
@@ -274,8 +330,10 @@ class _GameScreenState extends State<GameScreen> {
         }
         result = widget.game.playDarts(throws);
       } else {
-        final score = int.tryParse(total.text.trim());
-        if (score == null) throw const FormatException('Enter a three-dart total.');
+        if (total.isEmpty || total.endsWith('+')) {
+          throw FormatException(total.endsWith('+') ? 'Enter a number after +.' : 'Enter a three-dart total.');
+        }
+        final score = total.split('+').map(int.parse).reduce((a, b) => a + b);
         var finishedOnDouble = false;
         if (widget.game.doubleOut && score == widget.game.currentScore && isPossibleTotal(score)) {
           final answer = await showDialog<bool>(
@@ -328,6 +386,8 @@ class _GameScreenState extends State<GameScreen> {
   @override
   Widget build(BuildContext context) {
     final game = widget.game;
+    final foreground = _foreground(context);
+    final accent = _accent(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) { if (!didPop) leaveGame(); },
@@ -347,17 +407,23 @@ class _GameScreenState extends State<GameScreen> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(22, 12, 22, 32),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Column(
+                  children: [
+                    Expanded(child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                      child: ListView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(22, 6, 22, 32),
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(24)),
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                    decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xff23443a) : ink, borderRadius: BorderRadius.circular(24)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(game.winner == null ? '${game.currentPlayer}’s turn' : '${game.winner} wins!', style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 8),
+                        Text(game.winner == null ? '${game.currentPlayer}’s turn' : '${game.winner} wins!', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
                         Text(
                           '3-dart average: ${game.averageFor(game.currentIndex)?.toStringAsFixed(2) ?? '—'}',
                           style: const TextStyle(color: Color(0xffb5c9c1)),
@@ -365,23 +431,24 @@ class _GameScreenState extends State<GameScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  _SectionTitle('SCOREBOARD', 'Remaining points · First to ${game.legsToWin} ${game.legsToWin == 1 ? 'leg' : 'legs'}'),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
+                  if (notice != null) Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(notice!, style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w600))),
                   for (var i = 0; i < game.players.length; i++)
                     Container(
+                      key: ValueKey('player-card-$i'),
                       margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: game.winner == null && i == game.currentIndex ? green : Colors.transparent, width: 1.5)),
+                      constraints: const BoxConstraints(minHeight: 64),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(color: _card(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: game.winner == null && i == game.currentIndex ? accent : Colors.transparent, width: 1.5)),
                       child: Row(
                         children: [
-                          CircleAvatar(radius: 16, backgroundColor: game.winner == null && i == game.currentIndex ? green : const Color(0xffe6ede8), child: Text('${i + 1}', style: TextStyle(color: game.winner == null && i == game.currentIndex ? Colors.white : green, fontSize: 13, fontWeight: FontWeight.bold))),
+                          CircleAvatar(radius: 16, backgroundColor: game.winner == null && i == game.currentIndex ? accent : Theme.of(context).brightness == Brightness.dark ? const Color(0xff3d554b) : const Color(0xffe6ede8), child: Text('${i + 1}', style: TextStyle(color: game.winner == null && i == game.currentIndex ? _onAccent(context) : accent, fontSize: 13, fontWeight: FontWeight.bold))),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(game.players[i], overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                Text(game.players[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                                 const SizedBox(height: 5),
                                 Semantics(
                                   container: true,
@@ -390,15 +457,17 @@ class _GameScreenState extends State<GameScreen> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       for (var leg = 0; leg < game.legsToWin; leg++)
-                                        Container(
-                                          key: ValueKey('leg-$i-$leg'),
-                                          width: 10,
-                                          height: 10,
-                                          margin: const EdgeInsets.only(right: 4),
-                                          decoration: BoxDecoration(
-                                            color: leg < game.legsWon[i] ? ink : Colors.transparent,
-                                            border: Border.all(color: ink),
-                                            borderRadius: BorderRadius.circular(2),
+                                        Padding(
+                                          padding: const EdgeInsets.only(right: 4),
+                                          child: Container(
+                                            key: ValueKey('leg-$i-$leg'),
+                                            width: 10,
+                                            height: 10,
+                                            decoration: BoxDecoration(
+                                              color: leg < game.legsWon[i] ? foreground : Colors.transparent,
+                                              border: Border.all(color: foreground),
+                                              borderRadius: BorderRadius.circular(2),
+                                            ),
                                           ),
                                         ),
                                     ],
@@ -407,67 +476,167 @@ class _GameScreenState extends State<GameScreen> {
                               ],
                             ),
                           ),
-                          Text('${game.scores[i]}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                          Text('${game.scores[i]}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                         ],
                       ),
                     ),
-                  if (notice != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(notice!, style: const TextStyle(color: green, fontWeight: FontWeight.w600))),
-                  if (game.winner == null) ...[
-                    const SizedBox(height: 26),
-                    const _SectionTitle('ENTER SCORE', 'Record this turn'),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      Expanded(child: _ChoiceTile(label: 'Total score', selected: !individual, onTap: () => setState(() { individual = false; clearEntry(); }))),
-                      const SizedBox(width: 8),
-                      Expanded(child: _ChoiceTile(label: 'Dart by dart', selected: individual, onTap: () => setState(() { individual = true; clearEntry(); }))),
-                    ]),
-                    const SizedBox(height: 14),
-                    if (!individual)
-                      TextField(
-                        controller: total,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                        decoration: const InputDecoration(labelText: 'Three-dart total', hintText: '0 – 180', prefixIcon: Icon(Icons.scoreboard_outlined)),
-                        onSubmitted: (_) => submit(),
-                      )
-                    else ...[
-                      const Text('Enter segment numbers 1–20, 25 for bull, or 0 for a miss.', style: TextStyle(fontSize: 13)),
-                      const SizedBox(height: 10),
-                      for (var i = 0; i < 3; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(children: [
-                            SizedBox(width: 56, child: Text('Dart ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w700))),
-                            Expanded(
-                              child: TextField(
-                                controller: darts[i],
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
-                                decoration: const InputDecoration(hintText: 'Segment', contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12)),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            DropdownButton<int>(
-                              value: multipliers[i],
-                              items: const [
-                                DropdownMenuItem(value: 1, child: Text('Single')),
-                                DropdownMenuItem(value: 2, child: Text('Double')),
-                                DropdownMenuItem(value: 3, child: Text('Triple')),
-                              ],
-                              onChanged: (value) => setState(() => multipliers[i] = value!),
-                            ),
-                          ]),
-                        ),
-                      const Text('Leave later darts blank only after a finish or bust.', style: TextStyle(fontSize: 12)),
-                    ],
-                    if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-                    const SizedBox(height: 16),
-                    FilledButton(onPressed: submit, child: const Text('Save turn')),
-                  ] else ...[
+                  if (game.winner != null) ...[
                     const SizedBox(height: 24),
                     FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('New game')),
                   ],
                 ],
+                      ))),
+                      if (game.winner == null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(22, 4, 22, 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () => selectEntryMode(!individual),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                  icon: const Icon(Icons.swap_horiz, size: 18),
+                                  label: Text(individual ? 'Switch to total score' : 'Switch to dart by dart'),
+                                ),
+                              ),
+                              if (individual)
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(maxHeight: constraints.maxHeight * .55),
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const _SectionTitle('ENTER SCORE', 'Record this turn'),
+                                        const SizedBox(height: 14),
+                                        const Text('Enter segment numbers 1–20, 25 for bull, or 0 for a miss.', style: TextStyle(fontSize: 13)),
+                                        const SizedBox(height: 10),
+                                        for (var i = 0; i < 3; i++)
+                                          Padding(
+                                            padding: const EdgeInsets.only(bottom: 8),
+                                            child: Row(children: [
+                                              SizedBox(width: 56, child: Text('Dart ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                                              Expanded(
+                                                child: TextField(
+                                                  controller: darts[i],
+                                                  keyboardType: TextInputType.number,
+                                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+                                                  decoration: const InputDecoration(hintText: 'Segment', contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12)),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              DropdownButton<int>(
+                                                value: multipliers[i],
+                                                items: const [
+                                                  DropdownMenuItem(value: 1, child: Text('Single')),
+                                                  DropdownMenuItem(value: 2, child: Text('Double')),
+                                                  DropdownMenuItem(value: 3, child: Text('Triple')),
+                                                ],
+                                                onChanged: (value) => setState(() => multipliers[i] = value!),
+                                              ),
+                                            ]),
+                                          ),
+                                        const Text('Leave later darts blank only after a finish or bust.', style: TextStyle(fontSize: 12)),
+                                        if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                                        const SizedBox(height: 16),
+                                        SizedBox(width: double.infinity, child: FilledButton(onPressed: submit, child: const Text('Save turn'))),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (!individual) ...[
+                                const SizedBox(height: 8),
+                                Row(children: [
+                                  Expanded(
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      label: 'Three-dart total: ${total.isEmpty ? 'empty' : total}',
+                                      excludeSemantics: true,
+                                      child: Container(
+                                        height: 56,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                                        decoration: BoxDecoration(
+                                          color: _card(context),
+                                          borderRadius: BorderRadius.circular(14),
+                                        ),
+                                        child: Row(
+                                          children: total.isNotEmpty ? [
+                                            Expanded(
+                                              child: SingleChildScrollView(
+                                                scrollDirection: Axis.horizontal,
+                                                reverse: true,
+                                                child: Text(
+                                                  total.replaceAll('+', ' + '),
+                                                  maxLines: 1,
+                                                  style: TextStyle(fontSize: 18, color: foreground),
+                                                ),
+                                              ),
+                                            ),
+                                          ] : [
+                                            Expanded(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text('Three-dart total', maxLines: 1, style: TextStyle(fontSize: 14, color: _muted(context))),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerRight,
+                                                child: Text('0 – 180', maxLines: 1, style: TextStyle(fontSize: 18, color: _muted(context))),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  FilledButton(onPressed: submit, child: const Text('Save turn')),
+                                ]),
+                                if (error != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Semantics(liveRegion: true, child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+                                  ),
+                                const SizedBox(height: 6),
+                                for (final row in [
+                                  ['1', '2', '3'],
+                                  ['4', '5', '6'],
+                                  ['7', '8', '9'],
+                                  ['plus', '0', 'backspace'],
+                                ])
+                                  SizedBox(
+                                    height: (constraints.maxHeight * .08).clamp(44.0, 56.0),
+                                    child: Row(children: [
+                                      for (final key in row)
+                                        Expanded(
+                                          child: TextButton(
+                                                  key: ValueKey('keypad-$key'),
+                                                  onPressed: key == 'backspace' ? eraseDigit : key == 'plus' ? enterPlus : () => enterDigit(key),
+                                                  style: TextButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                                                  child: key == 'backspace'
+                                                      ? const Icon(Icons.backspace_outlined, semanticLabel: 'Delete last digit')
+                                                      : key == 'plus'
+                                                          ? const Icon(Icons.add, semanticLabel: 'Add')
+                                                          : Text(key, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                                                ),
+                                        ),
+                                    ]),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
               ),
             ),
           ),
@@ -505,9 +674,9 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text(title, style: const TextStyle(fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w900, color: green)),
+    Text(title, style: TextStyle(fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w900, color: _accent(context))),
     const SizedBox(height: 3),
-    Text(subtitle, style: const TextStyle(fontSize: 13, color: Color(0xff6a7972))),
+    Text(subtitle, style: TextStyle(fontSize: 13, color: _muted(context))),
   ]);
 }
 
@@ -519,7 +688,7 @@ class _ChoiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: selected ? green : Colors.white,
+    color: selected ? _accent(context) : _card(context),
     borderRadius: BorderRadius.circular(14),
     child: InkWell(
       onTap: onTap,
@@ -527,7 +696,7 @@ class _ChoiceTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 5),
         alignment: Alignment.center,
-        child: Text(label, textAlign: TextAlign.center, style: TextStyle(color: selected ? Colors.white : ink, fontWeight: FontWeight.w800)),
+        child: Text(label, textAlign: TextAlign.center, style: TextStyle(color: selected ? _onAccent(context) : _foreground(context), fontWeight: FontWeight.w800)),
       ),
     ),
   );
