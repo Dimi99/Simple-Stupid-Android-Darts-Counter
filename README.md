@@ -34,11 +34,5 @@ Run with `flutter run`, test with `flutter test`, or build an Android APK with
 
 Android builds require a local `android/key.properties` file containing
 `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` for the release
-upload keystore. Keep the keystore and its passwords private and backed up;
-do not commit them. Build a signed Play Store bundle with
+upload keystore. Build a signed Play Store bundle with
 `flutter build appbundle --release`.
-
-The Android privacy policy is in [web/privacy-policy.html](web/privacy-policy.html).
-Host it at a publicly accessible, non-editable URL and provide that URL in the
-app store listing. Review the policy and the store's data-safety disclosures
-before release and whenever the app's data practices change.
