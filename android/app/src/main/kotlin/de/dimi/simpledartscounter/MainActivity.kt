@@ -1,4 +1,4 @@
-package com.example.hello_android
+package de.dimi.simpledartscounter
 
 import android.os.Bundle
 import android.view.WindowManager
