@@ -100,6 +100,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const DartScoreApp());
+    expect(find.text('Shuffle player order'), findsNothing);
     expect(
       tester.getCenter(find.text('Straight out')).dx,
       lessThan(tester.getCenter(find.text('Double out')).dx),
@@ -211,16 +212,68 @@ void main() {
     await enterTotal(tester, '40');
     await tester.tap(find.text('Save turn'));
     await tester.pumpAndSettle();
-    expect(find.text('Alex wins!'), findsOneWidget);
-    expect(find.bySemanticsLabel('Alex: 2 of 2 legs won'), findsOneWidget);
-    expect(legColor(0, 1), ink);
-    await tester.tap(find.byTooltip('Undo last turn'));
-    await tester.pumpAndSettle();
-    expect(find.text('Alex’s turn'), findsOneWidget);
-    expect(game.legsWon, [1, 1]);
-    expect(legColor(0, 1), Colors.transparent);
-    expect(legColor(1, 0), ink);
+    expect(find.text('Alex won the game'), findsOneWidget);
+    expect(find.text('3-dart average: 40.00'), findsOneWidget);
+    expect(find.byIcon(Icons.emoji_events), findsOneWidget);
+    expect(game.legsWon, [2, 1]);
     semantics.dispose();
+  });
+
+  testWidgets('winner continues to setup without returning to the finished game', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const DartScoreApp());
+    await tester.tap(find.text('301'));
+    await tester.enterText(find.byType(TextField).at(0), 'Alex');
+    await tester.enterText(find.byType(TextField).at(1), 'Sam');
+    await tester.scrollUntilVisible(
+      find.text('Start game'),
+      300,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.tap(find.text('Start game'));
+    await tester.pumpAndSettle();
+    for (final score in ['0', '180', '0', '121']) {
+      await enterTotal(tester, score);
+      await tester.tap(find.text('Save turn'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Sam won the game'), findsOneWidget);
+    expect(find.text('3-dart average: 150.50'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupScreen), findsOneWidget);
+    expect(find.byType(GameScreen), findsNothing);
+    expect(find.byType(WinnerScreen), findsNothing);
+  });
+
+  testWidgets('winner average includes an early dart-by-dart checkout', (
+    tester,
+  ) async {
+    final game = DartGame(['Alex', 'Sam'], 40, doubleOut: true);
+    await tester.pumpWidget(MaterialApp(home: GameScreen(game: game)));
+    await enterTotal(tester, '0');
+    await tester.tap(find.text('Save turn'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Switch to dart by dart'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '20');
+    await tester.tap(find.text('Single').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Double').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save turn'));
+    await tester.tap(find.text('Save turn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sam won the game'), findsOneWidget);
+    expect(find.text('3-dart average: 120.00'), findsOneWidget);
   });
 
   testWidgets('keypad edits scores and reports invalid totals', (tester) async {

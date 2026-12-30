@@ -94,7 +94,6 @@ class _SetupScreenState extends State<SetupScreen> {
   int startingScore = 501;
   int legsToWin = 1;
   bool doubleOut = false;
-  bool randomOrder = false;
   String? error;
 
   @override
@@ -115,7 +114,6 @@ class _SetupScreenState extends State<SetupScreen> {
       setState(() => error = 'Please use a different name for each player.');
       return;
     }
-    if (randomOrder) names.shuffle();
     FocusScope.of(context).unfocus();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -223,13 +221,6 @@ class _SetupScreenState extends State<SetupScreen> {
                         ),
                       ),
                   ],
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Shuffle player order', style: TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Randomize when the game starts'),
-                  value: randomOrder,
-                  onChanged: (value) => setState(() => randomOrder = value),
                 ),
                 if (error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
                 const SizedBox(height: 12),
@@ -363,6 +354,18 @@ class _GameScreenState extends State<GameScreen> {
                 ? '${result.player} won the leg!'
                 : '${result.player} scored ${result.scored}.';
       });
+      final winner = widget.game.winner;
+      if (winner != null) {
+        final average = widget.game.averageFor(widget.game.currentIndex)!;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => WinnerScreen(
+              player: winner,
+              average: average,
+            ),
+          ),
+        );
+      }
     } on FormatException catch (exception) {
       setState(() => error = exception.message);
     }
@@ -480,10 +483,6 @@ class _GameScreenState extends State<GameScreen> {
                         ],
                       ),
                     ),
-                  if (game.winner != null) ...[
-                    const SizedBox(height: 24),
-                    FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('New game')),
-                  ],
                 ],
                       ))),
                       if (game.winner == null)
@@ -644,6 +643,50 @@ class _GameScreenState extends State<GameScreen> {
       ),
     );
   }
+}
+
+class WinnerScreen extends StatelessWidget {
+  const WinnerScreen({super.key, required this.player, required this.average});
+
+  final String player;
+  final double average;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$player won the game',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _foreground(context), fontSize: 28, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 32),
+                Icon(Icons.emoji_events, size: 120, color: orange, semanticLabel: 'Trophy'),
+                const SizedBox(height: 32),
+                Text(
+                  '3-dart average: ${average.toStringAsFixed(2)}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _foreground(context), fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 32),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Continue'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Brand extends StatelessWidget {
